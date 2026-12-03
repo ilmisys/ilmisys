@@ -1,0 +1,46 @@
+name: Decode social graphics
+
+on:
+  push:
+    paths:
+      - "assets/social/**/*.b64"
+      - ".github/workflows/decode-social-graphics.yml"
+  workflow_dispatch:
+
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode base64 PNGs and commit
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          decoded=0
+          for f in assets/social/**/*.b64; do
+            out="${f%.b64}"
+            mkdir -p "$(dirname "$out")"
+            base64 -d "$f" > "$out"
+            if ! file "$out" | grep -q "PNG image"; then
+              echo "Not a PNG: $out"
+              file "$out"
+              exit 1
+            fi
+            echo "Decoded $out ($(wc -c < "$out") bytes)"
+            decoded=$((decoded+1))
+          done
+          if [ "$decoded" -eq 0 ]; then
+            echo "No .b64 files found"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/social
+          if git diff --cached --quiet; then
+            echo "No PNG changes to commit"
+            exit 0
+          fi
+          git commit -m "Add decoded social post graphics for December 2026"
+          git push
